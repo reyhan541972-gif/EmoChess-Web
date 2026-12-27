@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>EmoChess Web</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #1e1e2e; color: white; text-align: center; padding: 30px 16px; }
+        .kutu { box-sizing: border-box; background: #2b2b3d; max-width: 450px; margin: auto; padding: 20px; border-radius: 10px; }
+        input, select, button { box-sizing: border-box; width: 90%; padding: 10px; margin: 8px 0; border-radius: 5px; border: none; }
+        button { background: #4caf50; color: white; font-weight: bold; cursor: pointer; }
+        button.admin { background: #3498db; }
+        button.cikis { background: #e74c3c; }
+        button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #f1c40f; outline-offset: 2px; }
+        .gizli { display: none; }
+        .mesaj { min-height: 1.5em; color: #4caf50; }
+        .hata { color: #ff8a80; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #444; padding: 8px; }
+    </style>
+</head>
+<body>
+    <main>
+        <section id="girisEkrani" class="kutu" aria-labelledby="girisBaslik">
+            <h1 id="girisBaslik">♟️ EmoChess Giriş</h1>
+            <form id="girisFormu">
+                <label for="kullaniciAdi">Oyuncu adı</label>
+                <input type="text" id="kullaniciAdi" placeholder="Oyuncu adınızı girin" maxlength="40" autocomplete="nickname">
+                <label for="sifre">Yönetici demo şifresi</label>
+                <input type="password" id="sifre" placeholder="Yalnızca yönetici girişi için" autocomplete="off">
+                <button type="submit" data-role="oyuncu">Oyuncu Olarak Gir</button>
+                <button type="submit" class="admin" data-role="admin">Yönetici Girişi</button>
+                <p id="girisMesaji" class="mesaj" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+
+        <section id="oyuncuEkrani" class="kutu gizli" aria-labelledby="oyuncuBaslik">
+            <h2 id="oyuncuBaslik">🎮 Oyuncu Alanı</h2>
+            <p>Hoş geldin, <b id="aktifOyuncu"></b>!</p>
+            <form id="duyguFormu">
+                <label for="duyguSecimi">Şu anki ruh halin nasıl?</label>
+                <select id="duyguSecimi">
+                    <option value="Sakin 😌">Sakin 😌</option>
+                    <option value="Odaklanmış 🎯">Odaklanmış 🎯</option>
+                    <option value="Stresli 😰">Stresli 😰</option>
+                    <option value="Sinirli 😠">Sinirli 😠</option>
+                </select>
+                <button type="submit">Duyguyu Kaydet ve Maça Başla</button>
+            </form>
+            <p id="oyuncuMesaj" class="mesaj" role="status" aria-live="polite"></p>
+            <button type="button" class="cikis" data-action="cikis">Çıkış Yap</button>
+        </section>
+
+        <section id="adminEkrani" class="kutu gizli" aria-labelledby="adminBaslik">
+            <h2 id="adminBaslik">🛡️ Yönetici Paneli</h2>
+            <p>Bu tarayıcıdaki oyuncuların güncel duygu durumları:</p>
+            <table>
+                <thead><tr><th scope="col">Oyuncu</th><th scope="col">Duygu Durumu</th></tr></thead>
+                <tbody id="kayitListesi"></tbody>
+            </table>
+            <p id="adminMesaji" class="mesaj" aria-live="polite"></p>
+            <button type="button" class="cikis" data-action="cikis">Çıkış Yap</button>
+        </section>
+    </main>
+
+    <script>
+        // Yalnızca demo içindir; tarayıcı kodundaki bu değer gizli değildir.
+        const DEMO_ADMIN_SIFRESI = "1234";
+        const kayitlar = new Map();
+        const girisFormu = document.getElementById("girisFormu");
+        const duyguFormu = document.getElementById("duyguFormu");
+        const girisEkrani = document.getElementById("girisEkrani");
+        const oyuncuEkrani = document.getElementById("oyuncuEkrani");
+        const adminEkrani = document.getElementById("adminEkrani");
+
+        function ekranGoster(ekran) {
+            girisEkrani.classList.toggle("gizli", ekran !== "giris");
+            oyuncuEkrani.classList.toggle("gizli", ekran !== "oyuncu");
+            adminEkrani.classList.toggle("gizli", ekran !== "admin");
+        }
+
+        girisFormu.addEventListener("submit", (event) => {
+            event.preventDefault();
+            const rol = event.submitter?.dataset.role;
+            const ad = document.getElementById("kullaniciAdi").value.trim();
+            const sifre = document.getElementById("sifre").value;
+            const mesaj = document.getElementById("girisMesaji");
+            mesaj.textContent = "";
+            mesaj.classList.remove("hata");
+
+            if (rol === "admin") {
+                if (sifre !== DEMO_ADMIN_SIFRESI) {
+                    mesaj.textContent = "Yönetici şifresi hatalı.";
+                    mesaj.classList.add("hata");
+                    return;
+                }
+                tabloyuGuncelle();
+                ekranGoster("admin");
+                return;
+            }
+
+            if (!ad) {
+                mesaj.textContent = "Lütfen oyuncu adınızı girin.";
+                mesaj.classList.add("hata");
+                document.getElementById("kullaniciAdi").focus();
+                return;
+            }
+            document.getElementById("aktifOyuncu").textContent = ad;
+            document.getElementById("oyuncuMesaj").textContent = "";
+            ekranGoster("oyuncu");
+        });
+
+        duyguFormu.addEventListener("submit", (event) => {
+            event.preventDefault();
+            const ad = document.getElementById("aktifOyuncu").textContent;
+            const duygu = document.getElementById("duyguSecimi").value;
+            kayitlar.set(ad.toLocaleLowerCase("tr-TR"), { ad, duygu });
+            document.getElementById("oyuncuMesaj").textContent = "Duygun kaydedildi. Yönetici panelinde görüntülenebilir.";
+        });
+
+        function tabloyuGuncelle() {
+            const liste = document.getElementById("kayitListesi");
+            const mesaj = document.getElementById("adminMesaji");
+            liste.replaceChildren();
+            mesaj.textContent = "";
+
+            if (kayitlar.size === 0) {
+                const satir = document.createElement("tr");
+                const hucre = document.createElement("td");
+                hucre.colSpan = 2;
+                hucre.textContent = "Henüz duygu kaydı yok.";
+                satir.append(hucre);
+                liste.append(satir);
+                return;
+            }
+
+            for (const { ad, duygu } of kayitlar.values()) {
+                const satir = document.createElement("tr");
+                const adHucre = document.createElement("td");
+                const duyguHucre = document.createElement("td");
+                adHucre.textContent = ad;
+                duyguHucre.textContent = duygu;
+                satir.append(adHucre, duyguHucre);
+                liste.append(satir);
+            }
+            mesaj.textContent = `${kayitlar.size} oyuncu kaydı gösteriliyor.`;
+        }
+
+        document.querySelectorAll('[data-action="cikis"]').forEach((dugme) => {
+            dugme.addEventListener("click", () => {
+                document.getElementById("kullaniciAdi").value = "";
+                document.getElementById("sifre").value = "";
+                document.getElementById("oyuncuMesaj").textContent = "";
+                document.getElementById("girisMesaji").textContent = "";
+                ekranGoster("giris");
+            });
+        });
+    </script>
+</body>
+</html>
